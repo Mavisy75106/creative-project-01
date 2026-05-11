@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Terminal Graphics Playground</title>
+<style>
+:root {
+  --bg: #0a0e14;
+  --term-bg: #0d1117;
+  --term-border: #1a2332;
+  --green: #39ff14;
+  --amber: #ffb000;
+  --cyan: #00fff5;
+  --dim: #4a5568;
+  --text: #c9d1d9;
+  --font: 'Courier New', 'Lucida Console', monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: hidden;
+}
+
+h1 {
+  font-size: clamp(1.2rem, 3vw, 2rem);
+  color: var(--green);
+  text-align: center;
+  margin-top: 1.5rem;
+  margin-bottom: 0.25rem;
+  text-shadow: 0 0 10px rgba(57,255,20,0.4);
+  letter-spacing: 0.05em;
+}
+
+.subtitle {
+  color: var(--dim);
+  font-size: 0.8rem;
+  text-align: center;
+  margin-bottom: 1.2rem;
+  letter-spacing: 0.1em;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-bottom: 1rem;
+  padding: 0 1rem;
+}
+
+.btn {
+  background: transparent;
+  border: 1px solid var(--term-border);
+  color: var(--dim);
+  padding: 0.5rem 1rem;
+  font-family: var(--font);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  letter-spacing: 0.05em;
+}
+
+.btn:hover, .btn.active {
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: 0 0 8px rgba(57,255,20,0.15);
+}
+
+.btn.active {
+  background: rgba(57,255,20,0.08);
+}
+
+.terminal-container {
+  width: min(92vw, 960px);
+  background: var(--term-bg);
+  border: 1px solid var(--term-border);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 60px rgba(0,0,0,0.6), 0 0 2px rgba(57,255,20,0.08);
+  position: relative;
+}
+
+.terminal-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #151b23;
+  border-bottom: 1px solid var(--term-border);
+}
+
+.dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+}
+
+.dot.red { background: #ff5f56; }
+.dot.yellow { background: #ffbd2e; }
+.dot.green { background: #27c93f; }
+
+.terminal-titlebar span {
+  color: var(--dim);
+  font-size: 0.7rem;
+  margin-left: 8px;
+  flex: 1;
+  text-align: center;
+}
+
+.terminal-body {
+  padding: 12px;
+  position: relative;
+}
+
+.terminal-body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  z-index: 10;
+}
+
+.terminal-body canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.output-area {
+  padding: 12px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--green);
+  background: rgba(0,0,0,0.3);
+  min-height: 80px;
+  max-height: 160px;
+  overflow-y: auto;
+  border-top: 1px solid var(--term-border);
+  z-index: 10;
+  position: relative;
+}
+
+.output-area .prompt {
+  color: var(--amber);
+}
+
+.output-area .cmd {
+  color: var(--cyan);
+}
+
+.stats {
+  display: flex;
+  gap: 1.5rem;
+  justify-content: center;
+  margin-top: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.stat {
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 1.4rem;
+  color: var(--green);
+  text-shadow: 0 0 8px rgba(57,255,20,0.3);
+  font-weight: bold;
+}
+
+.stat-label {
+  font-size: 0.65rem;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  margin-top: 2px;
+}
+
+.info-bar {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 6px 12px;
+  background: rgba(0,0,0,0.4);
+  border-top: 1px solid var(--term-border);
+  font-size: 0.65rem;
+  color: var(--dim);
+  z-index: 10;
+  position: relative;
+}
+
+.cursor-blink::after {
+  content: '█';
+  animation: blink 1s step-end infinite;
+  color: var(--green);
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+@keyframes scanline {
+  0% { top: -100%; }
+  100% { top: 100%; }
+}
+
+.terminal-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(57,255,20,0.01) 50%,
+    transparent 100%
+  );
+  animation: scanline 4s linear infinite;
+}
+</style>
+</head>
+<body>
+
+<h1>3D TERMINAL GRAPHICS PLAYGROUND</h1>
+<div class="subtitle">Inspired by Ratty — Terminal Emulator with Inline 3D Graphics</div>
+
+<div class="controls">
+  <button class="btn active" data-shape="torus">[TORUS]</button>
+  <button class="btn" data-shape="cube">[CUBE]</button>
+  <button class="btn" data-shape="sphere">[SPHERE]</button>
+  <button class="btn" data-shape="knot">[KNOT]</button>
+  <button class="btn" data-shape="pyramid">[PYRAMID]</button>
+  <button class="btn" data-shape="dna">[DNA HELIX]</button>
+  <button class="btn" data-shape="particles">[PARTICLE FIELD]</button>
+  <button class="btn" data-shape="terrain">[TERRAIN]</button>
+  <button class="btn" data-color="green" data-color-active="true">[GREEN]</button>
+  <button class="btn" data-color="amber">[AMBER]</button>
+  <button class="btn" data-color="cyan">[CYAN]</button>
+</div>
+
+<div class="terminal-container">
+  <div class="terminal-titlebar">
+    <span class="dot red"></span>
+    <span class="dot yellow"></span>
+    <span class="dot green"></span>
+    <span>ratty-term v3.1.0 — 3D Renderer</span>
+  </div>
+  <div class="terminal-body">
+    <canvas id="canvas" width="936" height="480"></canvas>
+  </div>
+  <div class="output-area" id="output">
+    <div><span class="prompt">$</span> <span class="cmd">render --mode 3d --shape torus</span></div>
+    <div style="color: var(--dim)">[System] 3D Graphics Engine v3.1 initialized</div>
+    <div style="color: var(--dim)">[System] Canvas: 936x480 · FPS: <span id="fpsDisplay">60</span></div>
+    <div style="color: var(--dim)">[System] Move mouse to rotate · Scroll to zoom · Click to toggle wireframe</div>
+  </div>
+  <div class="info-bar">
+    <span id="shapeLabel">SHAPE: TORUS</span>
+    <span id="colorLabel">COLOR: GREEN</span>
+    <span id="wireLabel">WIREFRAME: ON</span>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat-value" id="polyCount">0</div>
+    <div class="stat-label">Polygons</div>
+  </div>
+  <div class="stat">
+    <div class="stat-value" id="vertCount">0</div>
+    <div class="stat-label">Vertices</div>
+  </div>
+  <div class="stat">
+    <div class="stat-value" id="fps">60</div>
+    <div class="stat-label">FPS</div>
+  </div>
+  <div class="stat">
+    <div class="stat-value" id="rotX">0.00</div>
+    <div class="stat-label">Rot X</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// State
+let currentShape = 'torus';
+let colorScheme = 'green';
+let wireframe = true;
+let mouseX = 0, mouseY = 0;
+let rotX = 0, rotY = 0;
+let zoom = 120;
+let frameCount = 0;
+let lastFpsTime = performance.now();
+let fps = 60;
+let autoRotate = true;
+
+// Color schemes
+const colors = {
+  green: { main: '#39ff14', dim: '#1a8a0e', glow: 'rgba(57,255,20,0.15)', bg: '#0a0e14' },
+  amber: { main: '#ffb000', dim: '#8a6300', glow: 'rgba(255,176,0,0.15)', bg: '#0e0a04' },
+  cyan:  { main: '#00fff5', dim: '#008a82', glow: 'rgba(0,255,245,0.15)', bg: '#040e0e' }
+};
+
+let activeColor = colors.green;
+
+// 3D math
+function rotateX(point, angle) {
+  const [x, y, z] = point;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return [x, y * cos - z * sin, y * sin + z * cos];
+}
+
+function rotateY(point, angle) {
+  const [x, y, z] = point;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return [x * cos + z * sin, y, -x * sin + z * cos];
+}
+
+function project(point) {
+  const [x, y, z] = point;
+  const perspective = 600 / (600 + z);
+  return [x * perspective, y * perspective, z];
+}
+
+// Shape generators
+function generateTorus(R, r, uSteps, vSteps) {
+  const points = [];
+  const edges = [];
+  for (let i = 0; i <= uSteps; i++) {
+    const u = (i / uSteps) * Math.PI * 2;
+    for (let j = 0; j <= vSteps; j++) {
+      const v = (j / vSteps) * Math.PI * 2;
+      const x = (R + r * Math.cos(v)) * Math.cos(u);
+      const y = r * Math.sin(v);
+      const z = (R + r * Math.cos(v)) * Math.sin(u);
+      points.push([x * 15, y * 15, z * 15]);
+    }
+  }
+  for (let i = 0; i <= uSteps; i++) {
+    for (let j = 0; j < vSteps; j++) {
+      const idx = i * (vSteps + 1) + j;
+      edges.push([idx, idx + 1]);
+      edges.push([idx, idx + vSteps + 1]);
+    }
+  }
+  return { points, edges };
+}
+
+function generateCube(s) {
+  const p = s / 2;
+  const pts = [
+    [-p,-p,-p],[p,-p,-p],[p,p,-p],[-p,p,-p],
+    [-p,-p,p],[p,-p,p],[p,p,p],[-p,p,p]
+  ];
+  const edges = [
+    [0,1],[1,2],[2,3],[3,0],
+    [4,5],[5,6],[6,7],[7,4],
+    [0,4],[1,5],[2,6],[3,7]
+  ];
+  return { points: pts, edges };
+}
+
+function generateSphere(R, uSteps, vSteps) {
+  const points = [];
+  const edges = [];
+  for (let i = 0; i <= vSteps; i++) {
+    const v = (i / vSteps) * Math.PI;
+    for (let j = 0; j <= uSteps; j++) {
+      const u = (j / uSteps) * Math.PI * 2;
+      const x = R * Math.sin(v) * Math.cos(u);
+      const y = R * Math.cos(v);
+      const z = R * Math.sin(v) * Math.sin(u);
+      points.push([x * 18, y * 18, z * 18]);
+    }
+  }
+  for (let i = 0; i <= vSteps; i++) {
+    for (let j = 0; j < uSteps; j++) {
+      const idx = i * (uSteps + 1) + j;
+      edges.push([idx, idx + 1]);
+      edges.push([idx, idx + uSteps + 1]);
+    }
+  }
+  return { points, edges };
+}
+
+function generateKnot(a, b, c, steps) {
+  const points = [];
+  const edges = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const x = Math.sin(t * b) + 2 * Math.sin(t * a);
+    const y = Math.cos(t * b) - 2 * Math.cos(t * a);
+    const z = -Math.sin(t * c);
+    points.push([x * 25, y * 25, z * 25]);
+  }
+  for (let i = 0; i < steps; i++) {
+    edges.push([i, i + 1]);
+  }
+  return { points, edges };
+}
+
+function generatePyramid(s) {
+  const h = s;
+  const pts = [
+    [0, -h, 0],
+    [-s/2, h/2, -s/2],
+    [s/2, h/2, -s/2],
+    [s/2, h/2, s/2],
+    [-s/2, h/2, s/2]
+  ];
+  const edges = [
+    [0,1],[0,2],[0,3],[0,4],
+    [1,2],[2,3],[3,4],[4,1]
+  ];
+  return { points: pts, edges };
+}
+
+function generateDNA(height, turns, steps) {
+  const points = [];
+  const edges = [];
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2 * turns;
+    const y = -height + (i / steps) * height * 2;
+    const x1 = Math.cos(t) * 30;
+    const z1 = Math.sin(t) * 30;
+    const x2 = Math.cos(t + Math.PI) * 30;
+    const z2 = Math.sin(t + Math.PI) * 30;
+    points.push([x1, y, z1]);
+    points.push([x2, y, z2]);
+    edges.push([i * 2, i * 2 + 1]);
+    if (i < steps - 1) {
+      edges.push([i * 2, (i + 1) * 2]);
+      edges.push([i * 2 + 1, (i + 1) * 2 + 1]);
+    }
+  }
+  return { points, edges };
+}
+
+function generateParticles(count, spread) {
+  const points = [];
+  for (let i = 0; i < count; i++) {
+    points.push([
+      (Math.random() - 0.5) * spread,
+      (Math.random() - 0.5) * spread,
+      (Math.random() - 0.5) * spread
+    ]);
+  }
+  return { points, edges: [] };
+}
+
+function generateTerrain(size, res) {
+  const points = [];
+  const edges = [];
+  for (let i = 0; i <= res; i++) {
+    for (let j = 0; j <= res; j++) {
+      const x = (i / res - 0.5) * size;
+      const z = (j / res - 0.5) * size;
+      const y = Math.sin(i * 0.4) * Math.cos(j * 0.4) * 30 +
+                Math.sin(i * 0.15 + 1) * 15;
+      points.push([x, y, z]);
+    }
+  }
+  for (let i = 0; i < res; i++) {
+    for (let j = 0; j < res; j++) {
+      const a = i * (res + 1) + j;
+      const b = a + 1;
+      const c = a + (res + 1);
+      const d = c + 1;
+      edges.push([a, b]);
+      edges.push([a, c]);
+    }
+  }
+  return { points, edges };
+}
+
+function getShape(shape) {
+  switch (shape) {
+    case 'torus': return generateTorus(2, 0.7, 24, 16);
+    case 'cube': return generateCube(40);
+    case 'sphere': return generateSphere(1.5, 20, 24);
+    case 'knot': return generateKnot(2, 3, 5, 200);
+    case 'pyramid': return generatePyramid(60);
+    case 'dna': return generateDNA(80, 3, 80);
+    case 'particles': return generateParticles(300, 140);
+    case 'terrain': return generateTerrain(120, 24);
+    default: return generateTorus(2, 0.7, 24, 16);
+  }
+}
+
+// Animation
+let time = 0;
+
+function render() {
+  const col = activeColor;
+  ctx.fillStyle = col.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grid background
+  ctx.strokeStyle = col.dim;
+  ctx.globalAlpha = 0.08;
+  ctx.lineWidth = 0.5;
+  const gridSize = 40;
+  for (let x = 0; x < canvas.width; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  const shape = getShape(currentShape);
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+
+  let polyCount = 0;
+  let vertCount = shape.points.length;
+
+  // Transform and project points
+  const projected = shape.points.map((p, i) => {
+    let pt = [...p];
+    if (autoRotate) {
+      time += 0.008;
+      pt = rotateX(pt, time * 0.7);
+      pt = rotateY(pt, time * 1.1);
+    } else {
+      pt = rotateX(pt, rotX + time * 0.5);
+      pt = rotateY(pt, rotY + time * 0.3);
+    }
+    pt = project(pt);
+    pt[0] += cx;
+    pt[1] += cy;
+    return pt;
+  });
+
+  // Sort edges by average depth for painter's algorithm
+  const sortedEdges = [...shape.edges].sort((a, b) => {
+    const avgA = (projected[a[0]][2] + projected[a[1]][2]) / 2;
+    const avgB = (projected[b[0]][2] + projected[b[1]][2]) / 2;
+    return avgB - avgA;
+  });
+
+  // Draw edges
+  for (const [a, b] of sortedEdges) {
+    const pa = projected[a];
+    const pb = projected[b];
+    const avgDepth = (pa[2] + pb[2]) / 2;
+    const alpha = Math.max(0.05, Math.min(1, (avgDepth + 100) / 200));
+
+    ctx.beginPath();
+    ctx.moveTo(pa[0], pa[1]);
+    ctx.lineTo(pb[0], pb[1]);
+    ctx.strokeStyle = col.main;
+    ctx.globalAlpha = alpha * (wireframe ? 0.7 : 0.3);
+    ctx.lineWidth = wireframe ? 1 : 0.5;
+    ctx.stroke();
+    polyCount++;
+  }
+
+  // Draw vertices as dots
+  if (!wireframe) {
+    for (let i = 0; i < projected.length; i++) {
+      const p = projected[i];
+      const alpha = Math.max(0.1, Math.min(1, (p[2] + 100) / 200));
+      const size = Math.max(0.8, Math.min(2.5, (p[2] + 80) / 60));
+
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], size, 0, Math.PI * 2);
+      ctx.fillStyle = col.main;
+      ctx.globalAlpha = alpha;
+      ctx.fill();
+    }
+  }
+
+  // Special: DNA double-helix rungs highlight
+  if (currentShape === 'dna') {
+    ctx.globalAlpha = 0.6;
+    for (let i = 0; i < projected.length; i += 2) {
+      const pa = projected[i];
+      const pb = projected[i + 1];
+      const avgDepth = (pa[2] + pb[2]) / 2;
+      const alpha = Math.max(0.05, Math.min(0.4, (avgDepth + 100) / 250));
+      ctx.beginPath();
+      ctx.moveTo(pa[0], pa[1]);
+      ctx.lineTo(pb[0], pb[1]);
+      ctx.strokeStyle = col.main;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  // Special: terrain fill effect
+  if (currentShape === 'terrain') {
+    ctx.globalAlpha = 0.05;
+    for (let i = 0; i < sortedEdges.length; i++) {
+      const [a, b] = sortedEdges[i];
+      const pa = projected[a];
+      const pb = projected[b];
+      ctx.beginPath();
+      ctx.moveTo(pa[0], pa[1]);
+      ctx.lineTo(pb[0], pb[1]);
+      ctx.lineTo(pb[0], pb[1] + 10);
+      ctx.lineTo(pa[0], pa[1] + 10);
+      ctx.closePath();
+      ctx.fillStyle = col.main;
+      ctx.fill();
+    }
+  }
+
+  // Special: particle connections
+  if (currentShape === 'particles') {
+    ctx.globalAlpha = 0.1;
+    for (let i = 0; i < projected.length; i++) {
+      for (let j = i + 1; j < projected.length; j++) {
+        const dx = projected[i][0] - projected[j][0];
+        const dy = projected[i][1] - projected[j][1];
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 50) {
+          const alpha = (1 - dist / 50) * 0.15;
+          ctx.beginPath();
+          ctx.moveTo(projected[i][0], projected[i][1]);
+          ctx.lineTo(projected[j][0], projected[j][1]);
+          ctx.strokeStyle = col.main;
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Draw particles larger
+    for (let i = 0; i < projected.length; i++) {
+      const p = projected[i];
+      const size = 1.5 + Math.sin(time * 3 + i) * 0.5;
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], size, 0, Math.PI * 2);
+      ctx.fillStyle = col.main;
+      ctx.globalAlpha = 0.8;
+      ctx.fill();
+    }
+  }
+
+  // Glow effect on center
+  ctx.globalAlpha = 0.03;
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 200);
+  grad.addColorStop(0, col.main);
+  grad.addColorStop(1, 'transparent');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.globalAlpha = 1;
+
+  // Scanline accent
+  const scanY = (time * 100) % canvas.height;
+  ctx.fillStyle = col.main;
+  ctx.globalAlpha = 0.02;
+  ctx.fillRect(0, scanY, canvas.width, 2);
+  ctx.globalAlpha = 1;
+
+  // FPS calc
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTime >= 500) {
+    fps = Math.round(frameCount / ((now - lastFpsTime) / 1000));
+    frameCount = 0;
+    lastFpsTime = now;
+    document.getElementById('fps').textContent = fps;
+    document.getElementById('fpsDisplay').textContent = fps;
+    document.getElementById('polyCount').textContent = polyCount;
+    document.getElementById('vertCount').textContent = vertCount;
+    document.getElementById('rotX').textContent = (rotX * 180 / Math.PI % 360).toFixed(1) + '°';
+  }
+
+  requestAnimationFrame(render);
+}
+
+// Mouse interaction
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouseX = (e.clientX - rect.left) / rect.width - 0.5;
+  mouseY = (e.clientY - rect.top) / rect.height - 0.5;
+  if (!autoRotate) {
+    rotY = mouseX * Math.PI * 2;
+    rotX = mouseY * Math.PI * 2;
+  }
+});
+
+canvas.addEventListener('click', () => {
+  wireframe = !wireframe;
+  document.getElementById('wireLabel').textContent = `WIREFRAME: ${wireframe ? 'ON' : 'OFF'}`;
+  logCmd(`render --wireframe ${wireframe}`);
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom += e.deltaY > 0 ? -5 : 5;
+  zoom = Math.max(30, Math.min(300, zoom));
+  logCmd(`render --zoom ${zoom}`);
+});
+
+canvas.addEventListener('mouseleave', () => { autoRotate = true; });
+canvas.addEventListener('mouseenter', () => { autoRotate = false; });
+
+// Touch support
+let lastTouchX = 0, lastTouchY = 0;
+canvas.addEventListener('touchstart', (e) => {
+  lastTouchX = e.touches[0].clientX;
+  lastTouchY = e.touches[0].clientY;
+  autoRotate = false;
+});
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const dx = e.touches[0].clientX - lastTouchX;
+  const dy = e.touches[0].clientY - lastTouchY;
+  rotY += dx * 0.005;
+  rotX += dy * 0.005;
+  lastTouchX = e.touches[0].clientX;
+  lastTouchY = e.touches[0].clientY;
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => { autoRotate = true; });
+
+// Controls
+document.querySelectorAll('[data-shape]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-shape]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentShape = btn.dataset.shape;
+    const label = currentShape.toUpperCase();
+    document.getElementById('shapeLabel').textContent = `SHAPE: ${label}`;
+    logCmd(`render --shape ${label} --wireframe ${wireframe}`);
+  });
+});
+
+document.querySelectorAll('[data-color]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-color]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    colorScheme = btn.dataset.color;
+    activeColor = colors[colorScheme];
+    const label = colorScheme.toUpperCase();
+    document.getElementById('colorLabel').textContent = `COLOR: ${label}`;
+    document.body.style.setProperty('--bg', activeColor.bg);
+    logCmd(`render --color ${label}`);
+  });
+});
+
+function logCmd(cmd) {
+  const output = document.getElementById('output');
+  const line = document.createElement('div');
+  line.innerHTML = `<span class="prompt">$</span> <span class="cmd">${cmd}</span>`;
+  output.appendChild(line);
+  if (output.children.length > 20) output.removeChild(output.children[1]);
+  output.scrollTop = output.scrollHeight;
+}
+
+// Start
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
